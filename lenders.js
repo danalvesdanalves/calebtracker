@@ -4,4 +4,5 @@ const LENDERS = [
   { username: "013hours", amount: 300, img: "img/013hours.jpeg" },
   { username: "telley", amount: 12, img: "img/telley.jpeg" },
   { username: "digiyams", amount: 1500, img: "img/digiyams.jpeg" },
+  { username: "nichm.o", amount: 480, img: "img/nichm.o.jpeg" },
 ];
