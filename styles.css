@@ -108,6 +108,10 @@ main {
   font-size: 12px;
 }
 
+.lender__name {
+  text-transform: uppercase;
+}
+
 .lender__amount {
   justify-self: end;
 }
