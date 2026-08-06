@@ -81,8 +81,8 @@ main {
   list-style: none;
   display: flex;
   flex-direction: column;
-  gap: 20px;
-  padding-top: 24px;
+  gap: 12px;
+  padding-top: 12px;
 }
 
 .lender {
