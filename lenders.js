@@ -1,3 +1,3 @@
 const LENDERS = [
-  // { username: "example", amount: 100, img: "img/example.jpeg" },
+  { username: "pat._.guy", amount: 380, img: "img/pat._.guy.jpeg" },
 ];
