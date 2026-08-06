@@ -11,102 +11,35 @@
       <header class="hero">
         <img class="avatar avatar--hero" src="img/caleb.jpeg" alt="Caleb Reade Kosow" />
         <h1 class="hero__name">CALEB READE KOSOW DEBT</h1>
-        <div class="hero__total">-0,000</div>
+        <div class="hero__total" id="total">-0</div>
       </header>
 
       <section class="lenders">
         <h2 class="lenders__title">LENDERS</h2>
-        <ul class="lenders__list">
-          <li class="lender">
-            <div class="avatar" aria-hidden="true"></div>
-            <div class="lender__info">
-              <div class="lender__name">@USERNAME</div>
-              <div class="lender__label">OUTSTANDING BALANCE</div>
-            </div>
-            <div class="lender__amount">$000</div>
-          </li>
-          <li class="lender">
-            <div class="avatar" aria-hidden="true"></div>
-            <div class="lender__info">
-              <div class="lender__name">@USERNAME</div>
-              <div class="lender__label">OUTSTANDING BALANCE</div>
-            </div>
-            <div class="lender__amount">$000</div>
-          </li>
-          <li class="lender">
-            <div class="avatar" aria-hidden="true"></div>
-            <div class="lender__info">
-              <div class="lender__name">@USERNAME</div>
-              <div class="lender__label">OUTSTANDING BALANCE</div>
-            </div>
-            <div class="lender__amount">$000</div>
-          </li>
-          <li class="lender">
-            <div class="avatar" aria-hidden="true"></div>
-            <div class="lender__info">
-              <div class="lender__name">@USERNAME</div>
-              <div class="lender__label">OUTSTANDING BALANCE</div>
-            </div>
-            <div class="lender__amount">$000</div>
-          </li>
-          <li class="lender">
-            <div class="avatar" aria-hidden="true"></div>
-            <div class="lender__info">
-              <div class="lender__name">@USERNAME</div>
-              <div class="lender__label">OUTSTANDING BALANCE</div>
-            </div>
-            <div class="lender__amount">$000</div>
-          </li>
-          <li class="lender">
-            <div class="avatar" aria-hidden="true"></div>
-            <div class="lender__info">
-              <div class="lender__name">@USERNAME</div>
-              <div class="lender__label">OUTSTANDING BALANCE</div>
-            </div>
-            <div class="lender__amount">$000</div>
-          </li>
-          <li class="lender">
-            <div class="avatar" aria-hidden="true"></div>
-            <div class="lender__info">
-              <div class="lender__name">@USERNAME</div>
-              <div class="lender__label">OUTSTANDING BALANCE</div>
-            </div>
-            <div class="lender__amount">$000</div>
-          </li>
-          <li class="lender">
-            <div class="avatar" aria-hidden="true"></div>
-            <div class="lender__info">
-              <div class="lender__name">@USERNAME</div>
-              <div class="lender__label">OUTSTANDING BALANCE</div>
-            </div>
-            <div class="lender__amount">$000</div>
-          </li>
-          <li class="lender">
-            <div class="avatar" aria-hidden="true"></div>
-            <div class="lender__info">
-              <div class="lender__name">@USERNAME</div>
-              <div class="lender__label">OUTSTANDING BALANCE</div>
-            </div>
-            <div class="lender__amount">$000</div>
-          </li>
-          <li class="lender">
-            <div class="avatar" aria-hidden="true"></div>
-            <div class="lender__info">
-              <div class="lender__name">@USERNAME</div>
-              <div class="lender__label">OUTSTANDING BALANCE</div>
-            </div>
-            <div class="lender__amount">$000</div>
-          </li>
-          <li class="lender">
-            <div class="avatar" aria-hidden="true"></div>
-            <div class="lender__info">
-              <div class="lender__name">@USERNAME</div>
-              <div class="lender__label">OUTSTANDING BALANCE</div>
-            </div>
-            <div class="lender__amount">$000</div>
-          </li>
-        </ul>
+        <ul class="lenders__list" id="lenders"></ul>
       </section>
     </main>
+
+    <script src="lenders.js"></script>
+    <script>
+      const fmt = (n) => n.toLocaleString("en-US");
+
+      const listEl = document.getElementById("lenders");
+      const totalEl = document.getElementById("total");
+
+      listEl.innerHTML = LENDERS.map((l) => `
+        <li class="lender">
+          <img class="avatar" src="${l.img}" alt="${l.username}" />
+          <div class="lender__info">
+            <div class="lender__name">@${l.username}</div>
+            <div class="lender__label">OUTSTANDING BALANCE</div>
+          </div>
+          <div class="lender__amount">$${fmt(l.amount)}</div>
+        </li>
+      `).join("");
+
+      const total = LENDERS.reduce((sum, l) => sum + l.amount, 0);
+      totalEl.textContent = "-" + fmt(total);
+    </script>
   </body>
 </html>
