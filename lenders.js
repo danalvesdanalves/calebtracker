@@ -1,9 +1,13 @@
+const APR = 0.05;
+const DEFAULT_SINCE = "2026-08-06T00:00:00Z";
+
 const LENDERS = [
-  { username: "pat._.guy", amount: 380, img: "img/pat._.guy.jpeg" },
-  { username: "cnrplnk", amount: 1873, img: "img/cnrplnk.jpeg" },
-  { username: "013hours", amount: 300, img: "img/013hours.jpeg" },
-  { username: "telley", amount: 12, img: "img/telley.jpeg" },
-  { username: "digiyams", amount: 1500, img: "img/digiyams.jpeg" },
-  { username: "nichm.o", amount: 480, img: "img/nichm.o.jpeg" },
-  { username: "spikedorb", amount: 230, img: "img/spikedorb.jpeg" },
+  { username: "pat._.guy", amount: 380,  img: "img/pat._.guy.jpeg", since: DEFAULT_SINCE },
+  { username: "cnrplnk",   amount: 1873, img: "img/cnrplnk.jpeg",   since: DEFAULT_SINCE },
+  { username: "013hours",  amount: 300,  img: "img/013hours.jpeg",  since: DEFAULT_SINCE },
+  { username: "telley",    amount: 12,   img: "img/telley.jpeg",    since: DEFAULT_SINCE },
+  { username: "digiyams",  amount: 1500, img: "img/digiyams.jpeg",  since: DEFAULT_SINCE },
+  { username: "nichm.o",   amount: 480,  img: "img/nichm.o.jpeg",   since: DEFAULT_SINCE },
+  { username: "spikedorb",  amount: 230, img: "img/spikedorb.jpeg",   since: DEFAULT_SINCE },
+  { username: "big_motionx", amount: 500, img: "img/big_motionx.jpeg", since: DEFAULT_SINCE },
 ];

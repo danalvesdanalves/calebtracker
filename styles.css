@@ -90,9 +90,15 @@ main {
 
 .lender {
   display: grid;
-  grid-template-columns: auto 1fr auto;
+  grid-template-columns: auto 1fr;
   align-items: center;
   gap: 16px;
+}
+
+.lender > .avatar {
+  width: 52px;
+  height: 52px;
+  border-radius: 14px;
 }
 
 .lender__info {
@@ -102,9 +108,16 @@ main {
   min-width: 0;
 }
 
+.lender__row {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+}
+
 .lender__name,
-.lender__label,
-.lender__amount {
+.lender__amount,
+.lender__apr,
+.lender__fee {
   font-size: 12px;
 }
 

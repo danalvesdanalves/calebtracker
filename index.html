@@ -11,7 +11,7 @@
       <header class="hero">
         <img class="avatar avatar--hero" src="img/caleb.jpeg" alt="Caleb Reade Kosow" />
         <h1 class="hero__name">CALEB READE KOSOW DEBT</h1>
-        <div class="hero__total" id="total">-0</div>
+        <div class="hero__total" id="total">-0.00</div>
       </header>
 
       <section class="lenders">
@@ -22,26 +22,52 @@
 
     <script src="lenders.js"></script>
     <script>
+      const YEAR_MS = 365.25 * 24 * 3600 * 1000;
       const fmt = (n) => n.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+
+      function accrued(principal, sinceIso) {
+        const elapsed = Date.now() - new Date(sinceIso).getTime();
+        if (elapsed <= 0) return 0;
+        return principal * APR * (elapsed / YEAR_MS);
+      }
 
       const listEl = document.getElementById("lenders");
       const totalEl = document.getElementById("total");
+      const principalSum = LENDERS.reduce((s, l) => s + l.amount, 0);
 
-      const sorted = [...LENDERS].sort((a, b) => b.amount - a.amount);
+      function build() {
+        const sorted = [...LENDERS].sort((a, b) => b.amount - a.amount);
+        listEl.innerHTML = sorted.map((l) => `
+          <li class="lender">
+            <img class="avatar" src="${l.img}" alt="${l.username}" />
+            <div class="lender__info">
+              <div class="lender__row">
+                <span class="lender__name">@${l.username}</span>
+                <span class="lender__amount">$${fmt(l.amount)}</span>
+              </div>
+              <div class="lender__row">
+                <span class="lender__apr">${(APR * 100).toFixed(1)}% APR</span>
+                <span class="lender__fee" data-principal="${l.amount}" data-since="${l.since}">$0.00</span>
+              </div>
+            </div>
+          </li>
+        `).join("");
+      }
 
-      listEl.innerHTML = sorted.map((l) => `
-        <li class="lender">
-          <img class="avatar" src="${l.img}" alt="${l.username}" />
-          <div class="lender__info">
-            <div class="lender__name">@${l.username}</div>
-            <div class="lender__label">OUTSTANDING BALANCE</div>
-          </div>
-          <div class="lender__amount">$${fmt(l.amount)}</div>
-        </li>
-      `).join("");
+      function tick() {
+        let feeSum = 0;
+        document.querySelectorAll(".lender__fee").forEach((el) => {
+          const p = parseFloat(el.dataset.principal);
+          const fee = accrued(p, el.dataset.since);
+          feeSum += fee;
+          el.textContent = "$" + fmt(fee);
+        });
+        totalEl.textContent = "-" + fmt(principalSum + feeSum);
+      }
 
-      const total = LENDERS.reduce((sum, l) => sum + l.amount, 0);
-      totalEl.textContent = "-" + fmt(total);
+      build();
+      tick();
+      setInterval(tick, 1000);
     </script>
   </body>
 </html>
