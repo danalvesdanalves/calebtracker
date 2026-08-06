@@ -27,7 +27,9 @@
       const listEl = document.getElementById("lenders");
       const totalEl = document.getElementById("total");
 
-      listEl.innerHTML = LENDERS.map((l) => `
+      const sorted = [...LENDERS].sort((a, b) => b.amount - a.amount);
+
+      listEl.innerHTML = sorted.map((l) => `
         <li class="lender">
           <img class="avatar" src="${l.img}" alt="${l.username}" />
           <div class="lender__info">
