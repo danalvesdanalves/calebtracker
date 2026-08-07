@@ -11,7 +11,7 @@
       <header class="hero">
         <img class="avatar avatar--hero" src="img/caleb.jpeg" alt="Caleb Reade Kosow" />
         <h1 class="hero__name">CALEB READE KOSOW DEBT</h1>
-        <div class="hero__total" id="total">-0.00</div>
+        <div class="hero__total" id="total">-$0.00</div>
       </header>
 
       <section class="lenders">
@@ -62,7 +62,7 @@
           feeSum += fee;
           el.textContent = "$" + fmt(fee);
         });
-        totalEl.textContent = "-" + fmt(principalSum + feeSum);
+        totalEl.textContent = "-$" + fmt(principalSum + feeSum);
       }
 
       build();
