@@ -140,6 +140,11 @@ main {
   margin-bottom: 36px;
 }
 
+.banner a {
+  color: inherit;
+  text-decoration: underline;
+}
+
 .support {
   margin-top: 48px;
   text-align: center;
