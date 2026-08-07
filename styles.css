@@ -70,7 +70,8 @@ main {
 
 .hero__monthly {
   font-size: 12px;
-  font-weight: 700;
+  font-weight: 400;
+  color: var(--debt);
   letter-spacing: 0.02em;
 }
 
