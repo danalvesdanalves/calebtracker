@@ -16,7 +16,7 @@
       </header>
 
       <section class="lenders">
-        <h2 class="lenders__title" id="lenders-title">LENDER (0)</h2>
+        <h2 class="lenders__title" id="lenders-title">LENDERS (0)</h2>
         <ul class="lenders__list" id="lenders"></ul>
       </section>
     </main>
@@ -38,7 +38,7 @@
       const titleEl = document.getElementById("lenders-title");
       const principalSum = LENDERS.reduce((s, l) => s + l.amount, 0);
       monthlyEl.textContent = "MONTHLY INTEREST: $" + fmt(principalSum * MPR);
-      titleEl.textContent = `LENDER (${LENDERS.length})`;
+      titleEl.textContent = `LENDERS (${LENDERS.length})`;
 
       function build() {
         const sorted = [...LENDERS].sort((a, b) => b.amount - a.amount);
