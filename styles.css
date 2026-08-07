@@ -164,7 +164,8 @@ main {
 .support__tiers {
   list-style: none;
   display: flex;
-  flex-direction: column;
+  flex-direction: row;
+  justify-content: space-between;
   gap: 12px;
 }
 
