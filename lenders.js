@@ -12,4 +12,5 @@ const LENDERS = [
   { username: "big_motionx", amount: 500, img: "img/big_motionx.jpeg", since: DEFAULT_SINCE },
   { username: "ccreatedit",  amount: 20,  img: "img/ccreatedit.jpeg",  since: DEFAULT_SINCE },
   { username: "satchfilms",  amount: 12,  img: "img/satchfilms.jpeg",  since: DEFAULT_SINCE },
+  { username: "tomphix",     amount: 9,   img: "img/tomphix.jpeg",     since: DEFAULT_SINCE },
 ];
