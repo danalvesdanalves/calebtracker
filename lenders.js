@@ -1,4 +1,4 @@
-const APR = 0.05;
+const MPR = 0.05;
 const DEFAULT_SINCE = "2026-08-06T00:00:00Z";
 
 const LENDERS = [

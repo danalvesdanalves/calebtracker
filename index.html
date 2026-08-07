@@ -22,13 +22,13 @@
 
     <script src="lenders.js"></script>
     <script>
-      const YEAR_MS = 365.25 * 24 * 3600 * 1000;
+      const MONTH_MS = (365.25 / 12) * 24 * 3600 * 1000;
       const fmt = (n) => n.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
       function accrued(principal, sinceIso) {
         const elapsed = Date.now() - new Date(sinceIso).getTime();
         if (elapsed <= 0) return 0;
-        return principal * APR * (elapsed / YEAR_MS);
+        return principal * MPR * (elapsed / MONTH_MS);
       }
 
       const listEl = document.getElementById("lenders");
@@ -46,7 +46,7 @@
                 <span class="lender__amount">$${fmt(l.amount)}</span>
               </div>
               <div class="lender__row">
-                <span class="lender__apr">${(APR * 100).toFixed(1)}% APR</span>
+                <span class="lender__apr">${(MPR * 100).toFixed(1)}% MPR</span>
                 <span class="lender__fee" data-principal="${l.amount}" data-since="${l.since}">$0.00</span>
               </div>
             </div>
