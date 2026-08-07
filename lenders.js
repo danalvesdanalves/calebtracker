@@ -17,5 +17,6 @@ const LENDERS = [
   { username: "jahsehjoestar",  amount: 12278, img: "img/jahsehjoestar.jpeg",  since: DEFAULT_SINCE },
   { username: "justinjjudah",   amount: 25,    img: "img/justinjjudah.jpeg",   since: DEFAULT_SINCE },
   { username: "hotelroomhelll", amount: 300,   img: "img/hotelroomhelll.jpeg", since: DEFAULT_SINCE },
-  { username: "kainxoooo",      amount: 250,   img: "img/kainxoooo.jpeg",      since: DEFAULT_SINCE },
+  { username: "kainxoooo",         amount: 250, img: "img/kainxoooo.jpeg",         since: DEFAULT_SINCE },
+  { username: "lyricdoesnthaveig", amount: 8,   img: "img/lyricdoesnthaveig.jpeg", since: DEFAULT_SINCE },
 ];
