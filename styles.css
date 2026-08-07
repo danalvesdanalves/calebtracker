@@ -68,6 +68,12 @@ main {
   letter-spacing: 0.02em;
 }
 
+.hero__monthly {
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+}
+
 /* Lenders */
 .lenders {
   margin-top: 8px;
