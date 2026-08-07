@@ -142,6 +142,10 @@ main {
 
 .banner a {
   color: inherit;
+  text-decoration: none;
+}
+
+.banner a:hover {
   text-decoration: underline;
 }
 
