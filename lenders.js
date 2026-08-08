@@ -21,4 +21,5 @@ const LENDERS = [
   { username: "lyricdoesnthaveig", amount: 8,   img: "img/lyricdoesnthaveig.jpeg", since: DEFAULT_SINCE },
   { username: "musicisdeaf",       amount: 100, img: "img/musicisdeaf.jpeg",       since: DEFAULT_SINCE },
   { username: "mandaaaax",         amount: 100, img: "img/mandaaaax.jpeg",         since: DEFAULT_SINCE },
+  { username: "stillontheinternet", amount: 100, img: "img/stillontheinternet.jpeg", since: DEFAULT_SINCE },
 ];
