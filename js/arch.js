@@ -309,7 +309,7 @@ export function buildArchitecture() {
   // --- west facade: glass to the terrace (travel north, interior on the right). s = 13.2 − z
   wall(0, 13.2, 0, 0, {
     L: F.ext, R: F.liv, t: EXT_T, open: [
-      { s: 3.84, e: 5.25, kind: 'slider', head: 2.3 },                       // bay C  z 7.95–9.36
+      { s: 3.84, e: 5.25, kind: 'slider', head: 2.3, openHalf: 'a' },        // bay C  z 7.95–9.36, south leaf open (second way onto the terrace)
       { s: 5.55, e: 7.65, kind: 'slider', head: 2.3 },                       // bay B  z 5.55–7.65
       { s: 8.0, e: 10.87, kind: 'slider', head: 2.3, openHalf: 'b' },        // bay A  z 2.33–5.2, north leaf open
     ],
