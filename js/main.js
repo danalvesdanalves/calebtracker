@@ -12,7 +12,9 @@ import { M } from './tex.js';
 import { buildArchitecture, ROOMS } from './arch.js';
 import { furnish } from './furn.js';
 import { buildTerrace, buildWorld } from './outside.js';
+import { Pass, FullScreenQuad } from 'three/addons/postprocessing/Pass.js';
 import { createGame } from './game.js';
+import { look, loadGI, setGI, gi } from './look.js';
 
 const canvas = document.getElementById('game');
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
@@ -91,44 +93,17 @@ const world = buildWorld();
 })();
 
 // ---------------------------------------------------------------- surface detail
-// Every plain-coloured surface gets world-space grain and blotchy wear, so nothing reads as flat plastic.
-const detailTex = (() => {
-  const n = 256, c = document.createElement('canvas'); c.width = c.height = n; const g = c.getContext('2d'), d = g.createImageData(n, n);
-  const grid = (cells) => {
-    const a = new Float32Array(cells * cells); for (let i = 0; i < a.length; i++) a[i] = Math.random();
-    return (x, y) => {
-      const fx = x / n * cells, fy = y / n * cells, x0 = Math.floor(fx), y0 = Math.floor(fy), tx = fx - x0, ty = fy - y0, sx = tx * tx * (3 - 2 * tx), sy = ty * ty * (3 - 2 * ty);
-      const v = (i, j) => a[((y0 + j) % cells) * cells + ((x0 + i) % cells)];
-      return (v(0, 0) * (1 - sx) + v(1, 0) * sx) * (1 - sy) + (v(0, 1) * (1 - sx) + v(1, 1) * sx) * sy;
-    };
-  };
-  const o = [4, 8, 16, 32, 64, 128].map(grid);
-  for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) {
-    const i = (y * n + x) * 4;
-    d.data[i] = (o[5](x, y) * 0.4 + o[4](x, y) * 0.3 + Math.random() * 0.3) * 255;
-    d.data[i + 1] = (o[0](x, y) * 0.45 + o[1](x, y) * 0.3 + o[2](x, y) * 0.17 + o[3](x, y) * 0.08) * 255;
-    d.data[i + 2] = 0; d.data[i + 3] = 255;
-  }
-  g.putImageData(d, 0, 0);
-  const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = THREE.NoColorSpace; t.anisotropy = 4; return t;
-})();
-const detailUniform = { value: detailTex };
-function addDetail(shader) {
-  shader.uniforms.uDetail = detailUniform;
-  shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vDPos; varying vec3 vDNrm;')
-    .replace('#include <beginnormal_vertex>', '#include <beginnormal_vertex>\n#ifdef USE_INSTANCING\n vDNrm = mat3(modelMatrix) * mat3(instanceMatrix) * objectNormal;\n#else\n vDNrm = mat3(modelMatrix) * objectNormal;\n#endif')
-    .replace('#include <begin_vertex>', '#include <begin_vertex>\n#ifdef USE_INSTANCING\n vDPos = (modelMatrix * instanceMatrix * vec4(transformed, 1.0)).xyz;\n#else\n vDPos = (modelMatrix * vec4(transformed, 1.0)).xyz;\n#endif');
-  shader.fragmentShader = shader.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vDPos; varying vec3 vDNrm; uniform sampler2D uDetail; float dCloud = 0.5;')
-    .replace('#include <map_fragment>', `#include <map_fragment>
-      { vec3 an = abs(vDNrm); vec2 duv = an.x > an.y && an.x > an.z ? vDPos.zy : (an.y > an.z ? vDPos.xz : vDPos.xy);
-        float dFine = texture2D(uDetail, duv * 2.3).r; dCloud = texture2D(uDetail, duv * 0.21 + 0.37).g;
-        diffuseColor.rgb *= 1.0 + (dFine - 0.5) * 0.11 + (dCloud - 0.5) * 0.24; }`)
-    .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\n roughnessFactor = clamp(roughnessFactor + (dCloud - 0.5) * 0.3, 0.05, 1.0);');
-}
-scene.traverse((o) => {
-  if (!o.isMesh) return;
-  for (const m of [].concat(o.material)) if (m && m.isMeshStandardMaterial && !m.transparent && !m.userData.detail) { m.userData.detail = true; m.onBeforeCompile = addDetail; m.needsUpdate = true; }
-});
+const KIND = {
+  plaster: ['wLiving', 'wDining', 'wKitchen', 'wEntry', 'wBed', 'wBath', 'wPlain', 'stucco', 'ceiling', 'ceilingLiv', 'deck', 'tracery', 'slate', 'hearth', 'herring', 'herringSide', 'char', 'ash', 'soil'],
+  paint: ['trim', 'door', 'cabinet', 'enamel', 'porcelain', 'cream', 'celadon', 'pot', 'potDark', 'lino', 'kitEdge', 'black', 'frameBlack', 'plasticBlk', 'mat', 'tileBlue', 'tileGreen', 'tileKitLight', 'tileKitDark', 'borderBlue', 'borderGreen', 'hexBlue', 'hexGreen'],
+  wood: ['cherry', 'cherryDk', 'mahog', 'walnut', 'walnutTop', 'trunk'],
+  fabric: ['velvet', 'velvetDk', 'stripeDesk', 'stripeDine', 'stripeStool', 'drapeGold', 'drapeTaupe', 'linen', 'blanket', 'bedSkirt', 'towel', 'curtain', 'cushTan', 'cushCoral', 'cushMaroon', 'cushPink', 'cushBlue', 'awning', 'valance', 'shade', 'shadeWhite'],
+  pile: ['fret', 'dineRug', 'carpet', 'floralRug'],
+  metal: ['brass', 'gold', 'bronze', 'chrome', 'pewter', 'iron', 'frameSilver'],
+  leather: ['leather', 'wicker'],
+};
+for (const k in KIND) for (const n of KIND[k]) look(M[n], k);
+scene.traverse((o) => { if (o.isMesh) for (const m of [].concat(o.material)) if (m && m.isMeshStandardMaterial) look(m, m.transparent ? 'clear' : 'plain'); });
 
 // ---------------------------------------------------------------- what bullets and sight-lines can hit
 // Everything opaque is solid; glass, sheers, blinds and other see-through surfaces let shots pass.
@@ -171,6 +146,9 @@ function updateLamps(x, z, dt) {
   }
 }
 
+const BAKE = new URLSearchParams(location.search).has('bake');
+if (!BAKE) loadGI('assets/light.bin').catch((e) => console.warn('baked light unavailable', e));
+
 const game = createGame({ camera, canvas, solids, hasBVH });
 
 // all materials, for scaling image-based light with the time of day
@@ -203,27 +181,48 @@ try {
   const vmPass = new RenderPass(game.vmScene, game.vmCam);      // the weapon in your hands, drawn over the world
   vmPass.clear = false; vmPass.clearDepth = true;
   composer.addPass(vmPass);
+  // bloom: bright parts only, blurred at a quarter of the resolution
+  const bloomRT = [0, 1].map(() => new THREE.WebGLRenderTarget(320, 180, { type: THREE.HalfFloatType, depthBuffer: false }));
+  const qv = 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }';
+  const pick = new THREE.ShaderMaterial({ uniforms: { t: { value: null }, px: { value: new THREE.Vector2() } }, vertexShader: qv, depthTest: false, depthWrite: false, fragmentShader: `uniform sampler2D t; uniform vec2 px; varying vec2 vUv;
+    void main(){ vec3 c = vec3(0.0); for (int i = 0; i < 4; i++) { vec2 o = vec2(i < 2 ? -1.0 : 1.0, i == 0 || i == 2 ? -1.0 : 1.0); vec3 k = min(texture2D(t, vUv + o * px).rgb, vec3(12.0)); float l = max(k.r, max(k.g, k.b)); c += k * smoothstep(1.3, 3.2, l) / (1.0 + l * 0.12); } gl_FragColor = vec4(c * 0.25, 1.0); }` });
+  const blur = new THREE.ShaderMaterial({ uniforms: { t: { value: null }, d: { value: new THREE.Vector2() } }, vertexShader: qv, depthTest: false, depthWrite: false, fragmentShader: `uniform sampler2D t; uniform vec2 d; varying vec2 vUv;
+    void main(){ vec3 c = texture2D(t, vUv).rgb * 0.227; c += (texture2D(t, vUv + d * 1.385).rgb + texture2D(t, vUv - d * 1.385).rgb) * 0.316; c += (texture2D(t, vUv + d * 3.231).rgb + texture2D(t, vUv - d * 3.231).rgb) * 0.0703; gl_FragColor = vec4(c, 1.0); }` });
+  const fsq = new FullScreenQuad(pick);
+  class Bloom extends Pass {
+    constructor() { super(); this.needsSwap = false; }
+    setSize(w, h) { for (const r of bloomRT) r.setSize(Math.max(1, w >> 2), Math.max(1, h >> 2)); pick.uniforms.px.value.set(1 / w, 1 / h); }
+    render(r, wb, rb) {
+      const [a, b] = bloomRT, go = (m, src, dst) => { fsq.material = m; m.uniforms.t.value = src.texture; r.setRenderTarget(dst); fsq.render(r); };
+      go(pick, rb, a); for (const k of [1, 2.4]) { blur.uniforms.d.value.set(k / a.width, 0); go(blur, a, b); blur.uniforms.d.value.set(0, k / a.height); go(blur, b, a); }
+    }
+  }
+  composer.addPass(new Bloom());
   composer.addPass(new OutputPass());
   // final grade: a little less saturation, more contrast, soft vignette and film grain
   grade = new ShaderPass({
-    uniforms: { tDiffuse: { value: null }, uTime: { value: 0 } },
+    uniforms: { tDiffuse: { value: null }, uTime: { value: 0 }, tBloom: { value: null } },
     vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
-    fragmentShader: `uniform sampler2D tDiffuse; uniform float uTime; varying vec2 vUv;
-      void main(){ vec4 c = texture2D(tDiffuse, vUv); vec3 x = clamp(c.rgb, 0.0, 1.0);
-        x = mix(vec3(dot(x, vec3(0.299, 0.587, 0.114))), x, 0.9);
-        x = mix(x, x * x * (3.0 - 2.0 * x), 0.5);
+    fragmentShader: `uniform sampler2D tDiffuse, tBloom; uniform float uTime; varying vec2 vUv;
+      void main(){ vec4 c = texture2D(tDiffuse, vUv); vec2 e = 1.0 / vec2(textureSize(tDiffuse, 0));
+        vec3 nb = (texture2D(tDiffuse, vUv + vec2(e.x, 0.0)).rgb + texture2D(tDiffuse, vUv - vec2(e.x, 0.0)).rgb + texture2D(tDiffuse, vUv + vec2(0.0, e.y)).rgb + texture2D(tDiffuse, vUv - vec2(0.0, e.y)).rgb) * 0.25;
+        vec3 x = clamp(c.rgb + clamp((c.rgb - nb) * 0.45, -0.06, 0.06), 0.0, 1.0);
+        vec3 gl = texture2D(tBloom, vUv).rgb * 0.16; gl = gl / (1.0 + gl); x = 1.0 - (1.0 - x) * (1.0 - gl);
+        x = mix(vec3(dot(x, vec3(0.299, 0.587, 0.114))), x, 0.97);
+        x = mix(x, x * x * (3.0 - 2.0 * x), 0.6);
         x *= vec3(1.015, 1.0, 0.97);
         vec2 q = vUv - 0.5; x *= 1.0 - dot(q, q) * 0.6;
         float n = fract(sin(dot(vUv * vec2(1280.0, 720.0) + fract(uTime) * 61.0, vec2(12.9898, 78.233))) * 43758.5453);
         gl_FragColor = vec4(x + (n - 0.5) * 0.02, c.a); }`,
   });
+  grade.uniforms.tBloom.value = bloomRT[0].texture;
   composer.addPass(grade);
 } catch (e) { console.warn('post-processing unavailable', e); composer = null; }
 
 // ---------------------------------------------------------------- time of day
 const C = (h) => new THREE.Color(h);
 const TOD = [
-  { name: 'Afternoon', sunDir: [-0.52, 0.74, -0.44], sun: [0xfff1d6, 3.3], hemi: [0xe6edff, 0xd6cbb8, 0.8], amb: 0.2, top: 0x2f7fe0, hor: 0xd9e6f0, gnd: 0xb9b6ac, sunCol: 0xfff2d0, fog: [0xd5dde4, 0.0007], exp: 1.08, env: 1.0, lamp: 0.75, shade: 0.8, sheer: 0.38, blinds: 0.14, awn: 0.5, stars: 0, city: 0, sky: 0xffffff, out: [0, 0] },
+  { name: 'Afternoon', sunDir: [-0.52, 0.74, -0.44], sun: [0xffeccb, 4.3], hemi: [0xdce8ff, 0xd2c4ac, 0.85], amb: 0.2, top: 0x1f68cc, hor: 0xc6dcf0, gnd: 0xb9b6ac, sunCol: 0xfff2d0, fog: [0xc4d6e6, 0.00075], exp: 1.02, env: 1.0, lamp: 0.75, shade: 0.8, sheer: 0.38, blinds: 0.14, awn: 0.5, stars: 0, city: 0, sky: 0xffffff, out: [0, 0] },
   { name: 'Golden Hour', sunDir: [-0.93, 0.17, 0.32], sun: [0xff9d4a, 3.4], hemi: [0xc4cdf0, 0xd0a878, 0.5], amb: 0.2, top: 0x4a66b0, hor: 0xffc38a, gnd: 0x8a7868, sunCol: 0xffb060, fog: [0xe9b88e, 0.0009], exp: 1.05, env: 0.55, lamp: 1.0, shade: 1.0, sheer: 0.3, blinds: 0.1, awn: 0.3, stars: 0, city: 0.35, sky: 0xffc9a4, out: [0.5, 0.6] },
   { name: 'Night', sunDir: [0.3, 0.8, 0.5], sun: [0x8ea6d8, 0.22], hemi: [0x32405e, 0x1c1612, 0.16], amb: 0.03, top: 0x04060e, hor: 0x1b2440, gnd: 0x0c0d12, sunCol: 0x000000, fog: [0x0b0e18, 0.0009], exp: 1.12, env: 0.1, lamp: 1.3, shade: 1.25, sheer: 0.02, blinds: 0.0, awn: 0, stars: 1, city: 1, sky: 0x2a3550, out: [1, 1] },
 ];
@@ -254,7 +253,8 @@ function applyTOD(i) {
   for (const b of world.billboards) b.emissiveIntensity = 0.15 + t.city * 1.6;
   for (const c of world.cars) c.material.emissiveIntensity = t.city * 2.2;
   renderer.shadowMap.needsUpdate = true;
-  game.setLight([1, 0.75, 0.3][i]);
+  game.setLight([1, 0.75, 0.3][i], d);
+  gi.day.setScalar([1, 1, 1][i]); gi.lamp.set(1.0, 0.74, 0.45).multiplyScalar(lampsOn ? [0.9, 1.6, 2.6][i] : 0);
 }
 let lampsOn = true;
 renderer.shadowMap.autoUpdate = false;
@@ -276,6 +276,7 @@ const SEE = { LIV: ['LIVE', 'ENT'], DIN: ['LIVE'], KIT: ['ENT'], BR1: ['ENT'], E
 const clock = new THREE.Clock();
 let lastRoom = undefined, time = 0, govT = 0, govN = 0, quality = 0;
 function tick() {
+  if (BAKE && window.__bake && window.__bake.p < 1 && time > 0) { setTimeout(tick, 500); return; }      // leave the machine to the bake
   const dt = Math.min(clock.getDelta(), 0.05); time += dt;
   game.update(dt);
   updateLamps(game.me.x, game.me.z, dt);
@@ -287,7 +288,8 @@ function tick() {
     for (const rf of reflectors) rf.mesh.visible = rf.zones.some((z) => see.includes(z));
   }
   // adaptive quality: if the machine can't hold ~45 fps, drop resolution, then ambient occlusion, then mirrors
-  govT += dt; govN++;
+  // (only judged while the window has focus: browsers slow background pages down on purpose)
+  if (document.hasFocus() && !document.hidden && game.state === 'play') { govT += dt; govN++; } else { govT = 0; govN = 0; }
   if (govT > 2.5) {
     const fps = govN / govT; govT = 0; govN = 0;
     if (fps < 42 && time > 6) {
@@ -316,3 +318,4 @@ addEventListener('resize', () => {
   game.resize();
 });
 window.__chateau = { composer, gtao, scene, camera, renderer, THREE, applyTOD, things, colliders, M, step: () => { frameNo++; }, hemi, amb, sun, game, solids, hasBVH };
+if (BAKE) { const { bakeLight } = await import('./bake.js'); window.__bake = { p: 0 }; bakeLight({ solids, lamps, sunDir: TOD[0].sunDir, M, onProgress: (p) => { window.__bake.p = p; } }).then((r) => { setGI(r.raw); window.__bake = { p: 1, ...r }; }, (e) => { window.__bake.err = String(e); }); }

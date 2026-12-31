@@ -66,6 +66,7 @@ export const sfx = {
   },
   land() { if (on()) { noise(master, { dur: 0.12, gain: 0.3, f0: 700, f1: 120 }); tone(master, { dur: 0.1, gain: 0.3, f0: 90, f1: 40 }); } },
   jump() { if (on()) noise(master, { dur: 0.08, gain: 0.1, f0: 1200, f1: 400 }); },
+  casing(pos) { if (on()) { const o = out(pos, 1.2, 1.8); noise(o, { dur: 0.03, gain: 0.12, type: 'bandpass', f0: 5200 + Math.random() * 1800, f1: 4200, q: 9 }); } },
   impact(pos) { if (on()) noise(out(pos, 1.5, 1.6), { dur: 0.06, gain: 0.35, type: 'bandpass', f0: 3200, f1: 1200, q: 2 }); },
   flesh(pos) { if (on()) { const d = out(pos, 2, 1.5); noise(d, { dur: 0.09, gain: 0.4, f0: 1100, f1: 250 }); } },
   hitmark() { if (on()) { tone(master, { dur: 0.05, gain: 0.22, f0: 950, f1: 700, type: 'triangle' }); } },

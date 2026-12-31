@@ -25,7 +25,8 @@
       #feed div { padding: 4px 9px; background: rgba(12,12,14,.6); border-left: 2px solid transparent; white-space: nowrap; }
       #feed div.mine { border-left-color: #ffd36a; background: rgba(40,30,8,.7); }
       #feed b { font-weight: 600; } #feed b.me { color: #7fd0ff; }
-      #feed i { font-style: normal; font-size: 9px; letter-spacing: .18em; opacity: .7; margin: 0 9px; }
+      #feed i { display: inline-flex; align-items: center; gap: 6px; margin: 0 10px; vertical-align: -2px; } #feed svg { fill: #f4f1ea; display: block; }
+      #cheat { left: 50%; top: 84px; transform: translateX(-50%); font-size: 10px; letter-spacing: .28em; padding: 4px 10px; color: #7fffa0; background: rgba(10,30,16,.6); }
 
       #hpbox { left: 22px; bottom: 20px; padding: 8px 14px 6px; background: rgba(12,12,14,.6); border-left: 3px solid #7fe08a; min-width: 92px; }
       #hpbox b { display: block; font-size: 38px; line-height: 1; font-weight: 600; font-variant-numeric: tabular-nums; }
@@ -102,6 +103,7 @@
         <div class="sc lead"><span id="sc-lead-name">—</span><b id="sc-lead">0</b></div>
       </div>
       <div id="feed"></div>
+      <div id="cheat" style="display:none">AIMBOT</div>
       <div id="hpbox"><span class="lbl">HEALTH</span><b id="hp">100</b></div>
       <div id="ammobox"><span class="lbl" id="wname">AWP</span><div><b id="ammo">5</b><span class="res">/ ∞</span></div><div id="slots"><i id="slot1" class="on">1 AWP</i><i id="slot2">2 USP</i><i id="slot3">3 KNIFE</i></div></div>
       <div id="death" style="display:none"><b id="death-txt"></b><span id="death-t"></span></div>
