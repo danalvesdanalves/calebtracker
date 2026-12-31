@@ -717,7 +717,6 @@ export function createGame({ camera, canvas, solids, hasBVH }) {
 
   // ================================================================= combat
   function inaccuracy(a) {
-    if (a.isPlayer && aim.target) return 0;
     const w = WPN[a.wpn], sp = speedOf(a);
     let v = a.wpn === 'sniper' ? (a.scoped > 0 && a.scopeT > 0.12 ? w.spreadScoped : w.spreadUnscoped) : (a.crouch > 0.5 ? w.spreadCrouch : w.spreadStand);
     v += w.moveSpread * Math.sqrt(clamp((sp / w.speed - 0.34) / 0.66, 0, 1));
@@ -731,6 +730,7 @@ export function createGame({ camera, canvas, solids, hasBVH }) {
     dirFrom(yaw, pitch, vD); vR.crossVectors(vD, up).normalize(); vU.crossVectors(vR, vD);
     const rr = inacc * Math.sqrt(Math.random()), ph = Math.random() * 6.283;
     const dir = new THREE.Vector3().copy(vD).addScaledVector(vR, Math.cos(ph) * rr).addScaledVector(vU, Math.sin(ph) * rr).normalize();
+    if (a.isPlayer && aim.on) steer(a, dir);
     const h = trace(vE, dir, a);
     const end = h.point || new THREE.Vector3().copy(vE).addScaledVector(dir, 160);
     // muzzle position for the tracer / flash
@@ -865,25 +865,26 @@ export function createGame({ camera, canvas, solids, hasBVH }) {
     if (a.cycleT > 0) { a.rezoom = (a.rezoom + 1) % 3; return; }
     a.scoped = (a.scoped + 1) % 3; a.scopeT = a.scoped === 1 ? 0 : a.scopeT; sfx.zoom();
   }
-  // secret code: type F-U-N to lock on to whoever is in sight (type it again to turn it off)
-  const aim = { on: false, buf: '', t: 0, scope: null, target: null };
+  // secret code: type F-U-N and every shot hits; it never moves the player's view (type it again to turn it off)
+  const aim = { on: false, buf: '', t: 0, scope: null };
   function typed(code) {
     const t = performance.now(), c = /^Key[A-Z]$/.test(code) ? code[3].toLowerCase() : '-'; if (t - aim.t > 1500) aim.buf = ''; aim.t = t;
     if (c === 'f') aim.scope = [me.scoped, me.rezoom, me.scopeT];
     aim.buf = (aim.buf + c).slice(-3); if (aim.buf !== 'fun') return;
-    aim.buf = ''; aim.on = !aim.on; aim.target = null; if (state === 'play' && aim.scope && me.wpn === 'sniper') [me.scoped, me.rezoom, me.scopeT] = aim.scope;      // the F also worked the scope: undo that
+    aim.buf = ''; aim.on = !aim.on; if (state === 'play' && aim.scope && me.wpn === 'sniper') [me.scoped, me.rezoom, me.scopeT] = aim.scope;      // the F also worked the scope: undo that
     if (el.cheat) el.cheat.style.display = aim.on ? '' : 'none'; message(aim.on ? 'Aimbot on' : 'Aimbot off', 'good'); sfx.zoom();
   }
-  function aimbot(dt) {
-    const a = me, ey = eyeY(a); let best = null, bs = 1e9, by = 0, bp = 0; aim.target = null;
+  function steer(a, dir) {                       // bend this one bullet to the enemy in view nearest the crosshair
+    let best = null, bs = Math.cos(0.9); const o = new THREE.Vector3(a.x, eyeY(a), a.z), look_ = dirFrom(a.yaw, a.pitch, new THREE.Vector3()), d = new THREE.Vector3();
+    const own = trace(o, dir, a); if (own.actor && own.actor.protT <= 0) return;                  // already a hit: leave it exactly where it was aimed
     for (const b of actors) {
       if (b === a || !b.alive || b.protT > 0) continue;
-      const dx = b.x - a.x, dz = b.z - a.z; let ty = b.y + 1.66; if (!los(a.x, ey, a.z, b.x, ty, b.z)) { ty = b.y + 1.2; if (!los(a.x, ey, a.z, b.x, ty, b.z)) continue; }
-      const d = Math.hypot(dx, dz), yaw = Math.atan2(-dx, -dz), pitch = Math.atan2(ty - ey, d), score = Math.abs(angDiff(yaw, a.yaw)) + Math.abs(pitch - a.pitch) + d * 0.02 - (b === aim.last ? 0.35 : 0);
-      if (score < bs) { bs = score; best = b; by = yaw; bp = pitch; }
+      for (const h of [1.2, 1.665, 0.95, 0.5]) {                                                   // whichever part of them isn't behind cover
+        d.set(b.x, b.y + h, b.z).sub(o).normalize(); const c = d.dot(look_); if (c <= bs) continue;
+        if (trace(o, d, a).actor === b) { bs = c; best = d.clone(); break; }
+      }
     }
-    aim.last = aim.target = best; if (!best) return;
-    const k = Math.min(1, dt * 24); a.yaw += angDiff(by - a.punchY, a.yaw) * k; a.pitch = clamp(a.pitch + (bp - a.punchP - a.pitch) * k, -1.5, 1.5);
+    if (best) dir.copy(best);
   }
   function updatePlayer(dt) {
     const a = me;
@@ -894,7 +895,6 @@ export function createGame({ camera, canvas, solids, hasBVH }) {
       return;
     }
     const w = WPN[a.wpn];
-    if (aim.on && !a.fell) aimbot(dt); else aim.target = null;
     a.crouch = approach(a.crouch, keys.KeyC || keys.ControlLeft ? 1 : 0, dt * 7);
     const f = (keys.KeyW || keys.ArrowUp ? 1 : 0) - (keys.KeyS || keys.ArrowDown ? 1 : 0), s = (keys.KeyD ? 1 : 0) - (keys.KeyA ? 1 : 0);
     if (fallback) { if (keys.ArrowLeft) a.yaw += dt * 2.2; if (keys.ArrowRight) a.yaw -= dt * 2.2; }
