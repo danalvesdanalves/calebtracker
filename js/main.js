@@ -6,6 +6,7 @@ import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { GTAOPass } from 'three/addons/postprocessing/GTAOPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
+import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 import { scene, colliders, lamps, reflectors, tickers } from './core.js';
 import { M } from './tex.js';
 import { buildArchitecture, ROOMS } from './arch.js';
@@ -89,6 +90,46 @@ const world = buildWorld();
   } catch (e) { console.warn('merge skipped', e); }
 })();
 
+// ---------------------------------------------------------------- surface detail
+// Every plain-coloured surface gets world-space grain and blotchy wear, so nothing reads as flat plastic.
+const detailTex = (() => {
+  const n = 256, c = document.createElement('canvas'); c.width = c.height = n; const g = c.getContext('2d'), d = g.createImageData(n, n);
+  const grid = (cells) => {
+    const a = new Float32Array(cells * cells); for (let i = 0; i < a.length; i++) a[i] = Math.random();
+    return (x, y) => {
+      const fx = x / n * cells, fy = y / n * cells, x0 = Math.floor(fx), y0 = Math.floor(fy), tx = fx - x0, ty = fy - y0, sx = tx * tx * (3 - 2 * tx), sy = ty * ty * (3 - 2 * ty);
+      const v = (i, j) => a[((y0 + j) % cells) * cells + ((x0 + i) % cells)];
+      return (v(0, 0) * (1 - sx) + v(1, 0) * sx) * (1 - sy) + (v(0, 1) * (1 - sx) + v(1, 1) * sx) * sy;
+    };
+  };
+  const o = [4, 8, 16, 32, 64, 128].map(grid);
+  for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) {
+    const i = (y * n + x) * 4;
+    d.data[i] = (o[5](x, y) * 0.4 + o[4](x, y) * 0.3 + Math.random() * 0.3) * 255;
+    d.data[i + 1] = (o[0](x, y) * 0.45 + o[1](x, y) * 0.3 + o[2](x, y) * 0.17 + o[3](x, y) * 0.08) * 255;
+    d.data[i + 2] = 0; d.data[i + 3] = 255;
+  }
+  g.putImageData(d, 0, 0);
+  const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = THREE.NoColorSpace; t.anisotropy = 4; return t;
+})();
+const detailUniform = { value: detailTex };
+function addDetail(shader) {
+  shader.uniforms.uDetail = detailUniform;
+  shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vDPos; varying vec3 vDNrm;')
+    .replace('#include <beginnormal_vertex>', '#include <beginnormal_vertex>\n#ifdef USE_INSTANCING\n vDNrm = mat3(modelMatrix) * mat3(instanceMatrix) * objectNormal;\n#else\n vDNrm = mat3(modelMatrix) * objectNormal;\n#endif')
+    .replace('#include <begin_vertex>', '#include <begin_vertex>\n#ifdef USE_INSTANCING\n vDPos = (modelMatrix * instanceMatrix * vec4(transformed, 1.0)).xyz;\n#else\n vDPos = (modelMatrix * vec4(transformed, 1.0)).xyz;\n#endif');
+  shader.fragmentShader = shader.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vDPos; varying vec3 vDNrm; uniform sampler2D uDetail; float dCloud = 0.5;')
+    .replace('#include <map_fragment>', `#include <map_fragment>
+      { vec3 an = abs(vDNrm); vec2 duv = an.x > an.y && an.x > an.z ? vDPos.zy : (an.y > an.z ? vDPos.xz : vDPos.xy);
+        float dFine = texture2D(uDetail, duv * 2.3).r; dCloud = texture2D(uDetail, duv * 0.21 + 0.37).g;
+        diffuseColor.rgb *= 1.0 + (dFine - 0.5) * 0.11 + (dCloud - 0.5) * 0.24; }`)
+    .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\n roughnessFactor = clamp(roughnessFactor + (dCloud - 0.5) * 0.3, 0.05, 1.0);');
+}
+scene.traverse((o) => {
+  if (!o.isMesh) return;
+  for (const m of [].concat(o.material)) if (m && m.isMeshStandardMaterial && !m.transparent && !m.userData.detail) { m.userData.detail = true; m.onBeforeCompile = addDetail; m.needsUpdate = true; }
+});
+
 // ---------------------------------------------------------------- what bullets and sight-lines can hit
 // Everything opaque is solid; glass, sheers, blinds and other see-through surfaces let shots pass.
 let hasBVH = false;
@@ -116,7 +157,7 @@ const envMats = new Set();
 scene.traverse((o) => { if (o.material) for (const m of [].concat(o.material)) if (m && 'envMapIntensity' in m) { if (m.userData.env === undefined) m.userData.env = m.envMapIntensity; envMats.add(m); } });
 
 // ---------------------------------------------------------------- post: ground-truth ambient occlusion, then tone-map
-let composer = null, gtao = null, aoOn = true;
+let composer = null, gtao = null, aoOn = true, grade = null;
 try {
   const rt = new THREE.WebGLRenderTarget(innerWidth * PXR, innerHeight * PXR, { samples: 4, type: THREE.HalfFloatType });
   composer = new EffectComposer(renderer, rt);
@@ -140,6 +181,20 @@ try {
   vmPass.clear = false; vmPass.clearDepth = true;
   composer.addPass(vmPass);
   composer.addPass(new OutputPass());
+  // final grade: a little less saturation, more contrast, soft vignette and film grain
+  grade = new ShaderPass({
+    uniforms: { tDiffuse: { value: null }, uTime: { value: 0 } },
+    vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+    fragmentShader: `uniform sampler2D tDiffuse; uniform float uTime; varying vec2 vUv;
+      void main(){ vec4 c = texture2D(tDiffuse, vUv); vec3 x = clamp(c.rgb, 0.0, 1.0);
+        x = mix(vec3(dot(x, vec3(0.299, 0.587, 0.114))), x, 0.9);
+        x = mix(x, x * x * (3.0 - 2.0 * x), 0.5);
+        x *= vec3(1.015, 1.0, 0.97);
+        vec2 q = vUv - 0.5; x *= 1.0 - dot(q, q) * 0.6;
+        float n = fract(sin(dot(vUv * vec2(1280.0, 720.0) + fract(uTime) * 61.0, vec2(12.9898, 78.233))) * 43758.5453);
+        gl_FragColor = vec4(x + (n - 0.5) * 0.02, c.a); }`,
+  });
+  composer.addPass(grade);
 } catch (e) { console.warn('post-processing unavailable', e); composer = null; }
 
 // ---------------------------------------------------------------- time of day
@@ -211,12 +266,13 @@ function tick() {
   govT += dt; govN++;
   if (govT > 2.5) {
     const fps = govN / govT; govT = 0; govN = 0;
-    if (fps < 45 && time > 4) {
+    if (fps < 42 && !(fps > 28.5 && fps < 31.5) && time > 4) {      // a steady 30 is a display/power cap, not a slow machine
       if (quality === 0) { quality = 1; renderer.setPixelRatio(1); if (composer) { composer.setPixelRatio(1); composer.setSize(innerWidth, innerHeight); } }
       else if (quality === 1 && gtao && aoOn) { quality = 2; aoOn = false; gtao.enabled = false; }
       else if (quality === 2) { quality = 3; for (const rf of reflectors) rf.zones = []; lastRoom = undefined; }
     }
   }
+  if (grade) grade.uniforms.uTime.value = time;
   for (const f of tickers) f(time, dt);
   for (const c of world.cars) {
     const u = c.userData; u.u += u.sp * u.dir * dt; if (u.u > 800) u.u = -800; if (u.u < -800) u.u = 800;

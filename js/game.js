@@ -307,6 +307,117 @@ export function createGame({ camera, canvas, solids, hasBVH }) {
     }
   }
 
+  // ---- rigged soldier bodies (loaded at run time; the simple bodies above remain as the fallback if the model can't be fetched)
+  const SOLDIER_URL = 'https://cdn.jsdelivr.net/gh/mrdoob/three.js@r160/examples/models/gltf/Soldier.glb';
+  const TINT = [0xffffff, 0xe0cfae, 0xaebccd, 0xcdb594, 0xbfd0aa, 0xd6ada1, 0xa4abb2];
+  const qA = new THREE.Quaternion(), qB = new THREE.Quaternion(), qC = new THREE.Quaternion();
+  const pA = new THREE.Vector3(), pB = new THREE.Vector3(), pC = new THREE.Vector3(), pD = new THREE.Vector3(), pE = new THREE.Vector3(), pF = new THREE.Vector3(), UPV = new THREE.Vector3(0, 1, 0);
+  function turnBone(bone, q) {                                   // apply a world-space rotation to a bone
+    bone.getWorldQuaternion(qB).premultiply(q); bone.parent.getWorldQuaternion(qC).invert();
+    bone.quaternion.copy(qC.multiply(qB)); bone.updateMatrixWorld(true);
+  }
+  function aimBone(bone, child, dir) {                           // swing a bone so that its child lies along dir
+    bone.getWorldPosition(pA); child.getWorldPosition(pB).sub(pA).normalize();
+    turnBone(bone, qA.setFromUnitVectors(pB, pC.copy(dir).normalize()));
+  }
+  function rollHand(hand, mid, idx, pk, want) {                  // twist the hand about its own length so index-over-pinky points along `want`
+    hand.getWorldPosition(pA); const dir = mid.getWorldPosition(pB).sub(pA).normalize();
+    const cur = idx.getWorldPosition(pD).sub(pk.getWorldPosition(pE)); cur.addScaledVector(dir, -cur.dot(dir)).normalize();
+    const des = pE.copy(want).addScaledVector(dir, -want.dot(dir)).normalize();
+    const ang = Math.atan2(pF.crossVectors(cur, des).dot(dir), cur.dot(des));
+    turnBone(hand, qA.setFromAxisAngle(dir, ang));
+  }
+  function reach(upper, lower, hand, target, pole) {             // two-bone IK
+    upper.getWorldPosition(pD); lower.getWorldPosition(pE); hand.getWorldPosition(pF);
+    const l1 = pD.distanceTo(pE), l2 = pE.distanceTo(pF);
+    const n = pE.copy(target).sub(pD); const d = clamp(n.length(), 0.05, (l1 + l2) * 0.995); n.normalize();
+    const a = (l1 * l1 - l2 * l2 + d * d) / (2 * d), h = Math.sqrt(Math.max(0, l1 * l1 - a * a));
+    const p = pF.copy(pole).addScaledVector(n, -pole.dot(n)).normalize();
+    const elbow = new THREE.Vector3().copy(pD).addScaledVector(n, a).addScaledVector(p, h), tip = new THREE.Vector3().copy(pD).addScaledVector(n, d);
+    aimBone(upper, lower, pC.copy(elbow).sub(pD)); 
+    lower.getWorldPosition(pD); aimBone(lower, hand, pC.copy(tip).sub(pD));
+  }
+  const GRIP = { pistol: { r: [0.012, -0.03, 0.115], l: [-0.045, -0.04, 0.1] }, sniper: { r: [0.02, -0.07, 0.19], l: [-0.03, -0.085, -0.1] } };
+  async function loadSoldiers() {
+    const [{ GLTFLoader }, SU] = await Promise.all([import('three/addons/loaders/GLTFLoader.js'), import('three/addons/utils/SkeletonUtils.js')]);
+    const gltf = await new GLTFLoader().loadAsync(SOLDIER_URL), src = gltf.scene;
+    const bone = (root, n) => { let r = null; root.traverse((o) => { if (!r && o.isBone && o.name.replace(/[^a-z0-9]/gi, '').toLowerCase() === ('mixamorig' + n).toLowerCase()) r = o; }); return r; };
+    src.updateMatrixWorld(true);
+    const top = bone(src, 'HeadTop_End') || bone(src, 'Head'), toe = bone(src, 'LeftToeBase'), foot = bone(src, 'LeftFoot');
+    const s = 1.79 / (top.getWorldPosition(pA).y * (top.name.includes('Top') ? 1 : 1.11));
+    const f = toe.getWorldPosition(pA).sub(foot.getWorldPosition(pB)), rotY = PI - Math.atan2(f.x, f.z);
+    const clip = (n) => gltf.animations.find((c) => c.name.toLowerCase() === n) || gltf.animations[0];
+    // finger curl: a fixed bend for every phalanx, worked out once on the rest pose (palms down)
+    const curl = {};
+    for (const S of ['Right', 'Left']) {
+      const hand = bone(src, S + 'Hand'), mid = bone(src, S + 'HandMiddle1'), idx = bone(src, S + 'HandIndex1'), pk = bone(src, S + 'HandPinky1');
+      if (!hand || !mid || !idx || !pk) continue;
+      const dir = mid.getWorldPosition(new THREE.Vector3()).sub(hand.getWorldPosition(pA)).normalize(), side = idx.getWorldPosition(new THREE.Vector3()).sub(pk.getWorldPosition(pA)).normalize();
+      const sign = pB.copy(dir).applyAxisAngle(side, 0.5).y < dir.y ? 1 : -1;
+      for (const F of ['Index', 'Middle', 'Ring', 'Pinky']) for (let j = 1; j <= 3; j++) {
+        const pb = bone(src, S + 'Hand' + F + j); if (!pb) continue;
+        const ax = pC.copy(side).applyQuaternion(pb.parent.getWorldQuaternion(qA).invert()).normalize();
+        curl[pb.name] = new THREE.Quaternion().setFromAxisAngle(ax, sign * [0.85, 1.15, 0.7][j - 1]);
+      }
+    }
+    let i = 0;
+    for (const b of actors) {
+      if (!b.body) continue;
+      const o = b.body, m = SU.clone(src), tint = new THREE.Color(TINT[i++ % TINT.length]);
+      m.scale.multiplyScalar(s); m.rotation.y += rotY;
+      m.traverse((c) => { if (c.isMesh) { c.frustumCulled = false; c.material = c.material.clone(); c.material.color.multiply(tint); c.material.metalness = 0; c.material.roughness = Math.max(c.material.roughness, 0.62); c.material.envMapIntensity = 0.3; } });
+      o.g.add(m); o.up.visible = false; for (const l of o.legs) l.hip.visible = false;
+      const holder = new THREE.Group(); holder.position.set(0, 1.4, 0); o.g.add(holder); holder.add(o.pistol, o.rifle);
+      o.pistol.position.set(0.02, 0.06, -0.44); o.rifle.position.set(0.13, 0.0, -0.44); o.rifle.scale.setScalar(0.9);
+      const mixer = new THREE.AnimationMixer(m), idle = mixer.clipAction(clip('idle')), run = mixer.clipAction(clip('run'));
+      idle.play(); run.play(); run.setEffectiveWeight(0); run.time = Math.random();
+      const B = {}; for (const n of ['Spine', 'Spine1', 'Spine2', 'Neck', 'Head', 'RightArm', 'RightForeArm', 'RightHand', 'LeftArm', 'LeftForeArm', 'LeftHand', 'RightHandMiddle1', 'LeftHandMiddle1']) B[n] = bone(m, n);
+      for (const n of ['RightHandIndex1', 'RightHandPinky1', 'LeftHandIndex1', 'LeftHandPinky1']) B[n] = bone(m, n);
+      const fingers = []; m.traverse((c) => { if (c.isBone && curl[c.name]) fingers.push([c, curl[c.name]]); });
+      o.sk = { m, mixer, idle, run, holder, B, fingers, w: 0 };
+    }
+  }
+  const vAx = new THREE.Vector3(), vFw = new THREE.Vector3(), vTg = new THREE.Vector3(), vPo = new THREE.Vector3(), qT = new THREE.Quaternion();
+  function poseSoldier(b, dt) {
+    const o = b.body, k = o.sk, B = k.B, sp = speedOf(b), rf = b.wpn === 'sniper';
+    o.g.position.set(b.x, b.y, b.z);
+    o.blob.position.set(b.x, 0.012, b.z); o.blob.visible = o.g.visible;
+    o.pistol.visible = !rf; o.rifle.visible = rf;
+    if (!o.g.visible) return;
+    if (!b.alive) {
+      const q = Math.min(1, b.deadT / 0.42), e = 1 - (1 - q) * (1 - q);
+      o.g.rotation.set(e * (PI / 2 - 0.04), b.yaw, e * 0.1); o.g.position.y = e * 0.16;
+      k.holder.visible = b.deadT < 0.15; k.mixer.update(0); return;
+    }
+    k.holder.visible = true;
+    o.g.rotation.set(0, b.yaw, 0);
+    k.w = approach(k.w, sp > 0.5 ? 1 : 0, dt * 7);
+    k.run.setEffectiveWeight(k.w); k.idle.setEffectiveWeight(1 - k.w); k.run.timeScale = clamp(sp / 3.4, 0.7, 1.4);
+    k.mixer.update(dt);
+    for (const [fb, fq] of k.fingers) fb.quaternion.premultiply(fq);
+    o.ready = approach(o.ready, b.target ? 1 : 0, dt * 6);
+    const low = (1 - o.ready) * (rf ? 0.5 : 0.62);
+    k.holder.rotation.x = b.pitch * 0.9 - low; k.holder.position.y = 1.4 - (1 - o.ready) * 0.06;
+    o.g.updateMatrixWorld(true);
+    // blade the torso toward the weapon and lean with the aim; keep the head looking where the gun points
+    const tw = rf ? 0.5 : 0.12;
+    vAx.set(Math.cos(b.yaw), 0, -Math.sin(b.yaw));
+    if (B.Spine1) { turnBone(B.Spine1, qT.setFromAxisAngle(UPV, -tw)); turnBone(B.Spine1, qT.setFromAxisAngle(vAx, b.pitch * 0.5)); }
+    if (B.Neck) { turnBone(B.Neck, qT.setFromAxisAngle(UPV, tw * 0.85)); turnBone(B.Neck, qT.setFromAxisAngle(vAx, b.pitch * 0.3 - low * 0.1)); }
+    const w = rf ? o.rifle : o.pistol, G = GRIP[rf ? 'sniper' : 'pistol'];
+    vFw.set(0, 0, -1).transformDirection(k.holder.matrixWorld);
+    if (B.RightArm && B.RightHand) {
+      w.localToWorld(vTg.set(G.r[0], G.r[1], G.r[2])); vPo.set(0.5, -1, 0.35).applyAxisAngle(UPV, b.yaw);
+      reach(B.RightArm, B.RightForeArm, B.RightHand, vTg, vPo);
+      if (B.RightHandMiddle1) { aimBone(B.RightHand, B.RightHandMiddle1, vPo.copy(vFw).addScaledVector(UPV, 0.2)); if (B.RightHandIndex1 && B.RightHandPinky1) rollHand(B.RightHand, B.RightHandMiddle1, B.RightHandIndex1, B.RightHandPinky1, UPV); }
+    }
+    if (B.LeftArm && B.LeftHand) {
+      w.localToWorld(vTg.set(G.l[0], G.l[1], G.l[2])); vPo.set(-0.7, -1, 0.1).applyAxisAngle(UPV, b.yaw);
+      reach(B.LeftArm, B.LeftForeArm, B.LeftHand, vTg, vPo);
+      if (B.LeftHandMiddle1) { aimBone(B.LeftHand, B.LeftHandMiddle1, vPo.copy(vFw).addScaledVector(vAx, rf ? 0.35 : 0.3).addScaledVector(UPV, 0.2)); if (B.LeftHandIndex1 && B.LeftHandPinky1) rollHand(B.LeftHand, B.LeftHandMiddle1, B.LeftHandIndex1, B.LeftHandPinky1, rf ? vPo.copy(vAx).negate().addScaledVector(UPV, 0.5) : UPV); }
+    }
+  }
+
   // ================================================================= first-person view models
   const vmScene = new THREE.Scene(), vmCam = new THREE.PerspectiveCamera(54, innerWidth / innerHeight, 0.01, 10);
   vmScene.environment = scene.environment;
@@ -315,6 +426,38 @@ export function createGame({ camera, canvas, solids, hasBVH }) {
   const vmM = (o) => { const m = new THREE.MeshStandardMaterial(o); m.envMapIntensity = 0.5; return m; };
   const steel = vmM({ color: 0x1c1d21, roughness: 0.32, metalness: 0.85 }), poly = vmM({ color: 0x121214, roughness: 0.7 }), wood = vmM({ color: 0x6a3d1c, roughness: 0.42 }),
     woodDk = vmM({ color: 0x4a2a14, roughness: 0.5 }), olive = vmM({ color: 0x5c643a, roughness: 0.58 }), skin = vmM({ color: 0xd9a888, roughness: 0.8 }), sleeve = vmM({ color: 0x202128, roughness: 0.9 }), lens = vmM({ color: 0x0a1626, roughness: 0.08, metalness: 0.9 });
+  const grain = canvasTex(128, (g, n) => { const d = g.createImageData(n, n); for (let i = 0; i < n * n; i++) { const v = 150 + Math.random() * 105; d.data[i * 4] = d.data[i * 4 + 1] = d.data[i * 4 + 2] = v; d.data[i * 4 + 3] = 255; } g.putImageData(d, 0, 0); });
+  grain.colorSpace = THREE.NoColorSpace; grain.wrapS = grain.wrapT = THREE.RepeatWrapping; grain.repeat.set(3, 3);
+  for (const m of [olive, poly]) { m.roughnessMap = grain; m.bumpMap = grain; m.bumpScale = 0.6; }
+  olive.roughness = 0.85; poly.roughness = 0.95;
+  const camo = canvasTex(128, (g, n) => {
+    g.fillStyle = '#4b4f36'; g.fillRect(0, 0, n, n);
+    for (const [c, k] of [['#2f3324', 26], ['#6b6a48', 22], ['#1f211a', 14], ['#57593c', 18]]) { g.fillStyle = c; for (let i = 0; i < k; i++) { const x = Math.random() * n, y = Math.random() * n; g.beginPath(); g.ellipse(x, y, rnd(6, 18), rnd(4, 10), Math.random() * 3, 0, 6.3); g.fill(); g.beginPath(); g.ellipse(x - n, y, 12, 7, 1, 0, 6.3); g.fill(); } }
+  });
+  camo.wrapS = camo.wrapT = THREE.RepeatWrapping; camo.repeat.set(2, 2);
+  const gloveM = vmM({ color: 0x1b1c1e, roughness: 0.9, bumpMap: grain, bumpScale: 0.8 }), padM = vmM({ color: 0x2c2d30, roughness: 0.6 }), cuffM = vmM({ color: 0x232426, roughness: 0.95, bumpMap: grain, bumpScale: 1 });
+  sleeve.map = camo; sleeve.color.set(0xffffff); sleeve.bumpMap = grain; sleeve.bumpScale = 0.8;
+  // a gloved hand: fingers run along `finger`, the back of the hand faces `back`; mirror = -1 for a left hand
+  function glove(parent, x, y, z, finger, back, mirror = 1, curl = 1) {
+    const h = new THREE.Group(), zA = new THREE.Vector3(...finger).normalize().negate(), yA = new THREE.Vector3(...back);
+    yA.addScaledVector(zA, -yA.dot(zA)).normalize(); const xA = new THREE.Vector3().crossVectors(yA, zA);
+    h.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(xA, yA, zA)); h.position.set(x, y, z);
+    const s = new THREE.Group(); s.scale.set(mirror * 0.9, 0.9, 0.9); h.add(s);
+    bx(s, 0.088, 0.034, 0.1, 0, 0, 0, gloveM, 0.014);
+    bx(s, 0.074, 0.012, 0.05, 0, 0.019, -0.012, padM, 0.005);                                 // knuckle plate
+    for (let i = 0; i < 4; i++) {
+      const fx = 0.033 - i * 0.022, len = [0.042, 0.047, 0.044, 0.035][i];
+      let py = -0.002, pz = -0.048, a = 0.2;
+      for (let j = 0; j < 3; j++) {
+        a += curl * [0.6, 0.95, 0.7][j]; const l = len * [1, 0.7, 0.6][j], ny = py - Math.sin(a) * l, nz = pz - Math.cos(a) * l;
+        tcap(s, fx, py, pz, fx, ny, nz, 0.0102 - j * 0.0008, j === 2 ? padM : gloveM, 0.0095 - j * 0.0008, 8); py = ny; pz = nz;
+      }
+    }
+    tcap(s, -0.04, -0.006, 0.03, -0.06, -0.02, -0.012, 0.0135, gloveM, 0.012, 8); tcap(s, -0.06, -0.02, -0.012, -0.058, -0.034, -0.046, 0.012, padM, 0.0105, 8);   // thumb
+    const cuff = cz(s, 0.041, 0.045, 0.06, 0, 0, 0.075, cuffM, 14); cuff.scale.z = 0.8;
+    bx(s, 0.05, 0.004, 0.022, 0, 0.034, 0.075, padM, 0.0015);                                  // strap
+    parent.add(h); return h;
+  }
   const vmFlash = () => { const g = new THREE.Group(); for (const rz of [0, PI / 2]) { const m = new THREE.Mesh(new THREE.PlaneGeometry(0.2, 0.2), new THREE.MeshBasicMaterial({ map: flashTex, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide })); m.rotation.y = PI / 2; m.rotation.x = rz; g.add(m); } const f = new THREE.Mesh(new THREE.PlaneGeometry(0.22, 0.22), new THREE.MeshBasicMaterial({ map: flashTex, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending })); g.add(f); g.visible = false; return g; };
   const vm = {};
   {
@@ -326,25 +469,26 @@ export function createGame({ camera, canvas, solids, hasBVH }) {
     bx(g, 0.008, 0.006, 0.055, 0, -0.018, -0.012, poly); bx(g, 0.008, 0.03, 0.006, 0, -0.004, -0.04, poly);
     bx(g, 0.005, 0.008, 0.008, 0, 0.072, -0.125, steel); bx(g, 0.022, 0.008, 0.006, 0, 0.072, 0.065, steel);
     cz(g, 0.0075, 0.0075, 0.02, 0, 0.052, -0.14, steel, 10);
-    const rh = bx(g, 0.058, 0.085, 0.07, 0.004, -0.045, 0.055, skin, 0.02); rh.rotation.x = 0.2;
-    bx(g, 0.018, 0.02, 0.07, -0.022, 0.012, 0.03, skin, 0.008);          // thumb
-    tcap(g, 0.01, -0.07, 0.11, 0.08, -0.18, 0.52, 0.04, sleeve, 0.052);
-    const lh = bx(g, 0.05, 0.075, 0.07, -0.03, -0.055, 0.04, skin, 0.02); lh.rotation.z = 0.3;
-    tcap(g, -0.05, -0.08, 0.08, -0.27, -0.22, 0.44, 0.04, sleeve, 0.052);
+    bx(g, 0.0315, 0.012, 0.05, 0, 0.0625, -0.02, poly);                   // ejection port
+    bx(g, 0.024, 0.01, 0.2, 0, 0.069, -0.03, steel, 0.004);              // slide top flat
+    bx(g, 0.022, 0.012, 0.06, 0, 0.008, -0.095, poly, 0.003);             // rail
+    bx(g, 0.032, 0.02, 0.012, 0, -0.092, 0.068, poly, 0.004);             // magazine base
+    glove(g, 0.033, -0.05, 0.08, [0, 0.12, -1], [1, 0.1, 0], 1, 1.05);                          // right hand round the grip
+    tcap(g, 0.045, -0.085, 0.2, 0.11, -0.21, 0.6, 0.043, sleeve, 0.056);
+    glove(g, -0.04, -0.062, 0.07, [0.25, 0.1, -1], [-1, -0.15, 0.1], -1, 1.0);                  // left hand cupping it
+    tcap(g, -0.07, -0.1, 0.18, -0.28, -0.24, 0.5, 0.043, sleeve, 0.056);
     const fl = vmFlash(); fl.position.set(0, 0.052, -0.2); g.add(fl);
-    g.position.set(0.13, -0.15, -0.42); vmScene.add(g);
+    g.position.set(0.115, -0.135, -0.46); vmScene.add(g);
     vm.pistol = { g, fl, base: g.position.clone(), kickZ: 0.05, kickR: 0.2 };
   }
   {
     const g = new THREE.Group();                                         // the sniper rifle — olive thumbhole stock, big scope
     buildRifle(g, { olive, black: steel, dark: poly, lens });
     const bolt = new THREE.Group(); bolt.position.set(0, 0.042, 0.1); buildBolt(bolt, { black: steel }); g.add(bolt);
-    ball(g, 0.047, 0.004, -0.07, 0.115, skin, 0.9, 1.15, 1.1);           // trigger hand
-    bx(g, 0.02, 0.022, 0.06, -0.024, -0.02, 0.1, skin, 0.009);
-    tcap(g, 0.012, -0.1, 0.15, 0.12, -0.24, 0.6, 0.043, sleeve, 0.055);
-    ball(g, 0.05, 0, -0.055, -0.27, skin, 1.0, 0.75, 1.3);               // support hand under the fore-end
-    for (let i = 0; i < 4; i++) bx(g, 0.02, 0.05, 0.02, 0.03, -0.02, -0.31 + i * 0.024, skin, 0.008);
-    tcap(g, -0.01, -0.075, -0.24, -0.3, -0.27, 0.3, 0.043, sleeve, 0.055);
+    glove(g, 0.032, -0.078, 0.14, [0, 0.3, -1], [1, 0.1, 0.05], 1, 1.05);                      // trigger hand through the thumbhole
+    tcap(g, 0.045, -0.13, 0.25, 0.14, -0.27, 0.66, 0.043, sleeve, 0.058);
+    glove(g, -0.012, -0.072, -0.25, [1, 0.25, 0], [0, -1, 0], -1, 1.0);                         // support hand under the fore-end
+    tcap(g, -0.11, -0.085, -0.22, -0.34, -0.28, 0.3, 0.043, sleeve, 0.058);
     const fl = vmFlash(); fl.position.set(0, 0.042, -0.93); fl.scale.setScalar(1.7); g.add(fl);
     g.scale.setScalar(0.8); g.rotation.order = 'YXZ';
     g.position.set(0.17, -0.2, -0.68); vmScene.add(g);
@@ -621,6 +765,7 @@ export function createGame({ camera, canvas, solids, hasBVH }) {
   }
   function updateBot(b, dt) {
     if (!b.alive) { b.deadT += dt; b.respawnT -= dt; if (b.respawnT <= 0) { respawn(b); b.body.g.visible = true; } return; }
+    if (b.frozen) { b.vx = b.vz = 0; return; }                // debug: hold a pose
     const w = WPN[b.wpn];
     tickWeapon(b, dt);
     b.scanT -= dt;
@@ -775,6 +920,7 @@ export function createGame({ camera, canvas, solids, hasBVH }) {
   nav.buildNav(18.05, 6.9);
   for (const s of SPAWNS) { const p = nav.nearest(s[0], s[1]); if (Math.hypot(p[0] - s[0], p[1] - s[1]) < 1.2) spawns.push(p); }
   BOTS.forEach(([n, h], i) => makeBot(n, h, i));
+  loadSoldiers().catch((e) => console.warn('soldier model unavailable — using simple bodies', e));
   me.x = 18.05; me.z = 6.9; me.yaw = PI / 2; me.alive = true; me.wpn = 'sniper';
   camera.position.set(me.x, EYE, me.z); camera.rotation.set(0, me.yaw, 0);
 
@@ -784,7 +930,7 @@ export function createGame({ camera, canvas, solids, hasBVH }) {
       updatePlayer(dt);
       for (const a of actors) if (!a.isPlayer) updateBot(a, dt);
     } else if (state === 'over') { for (const a of actors) { a.vx = a.vz = 0; if (!a.alive) a.deadT += dt; } }
-    for (const a of actors) if (a.body) poseBody(a, state === 'play' || state === 'over' ? dt : 0);
+    for (const a of actors) if (a.body) (a.body.sk ? poseSoldier : poseBody)(a, state === 'play' || state === 'over' ? dt : 0);
     updateFx(dt);
     if (state !== 'menu') { updateCamera(dt); updateViewmodel(dt); updateHUD(dt); }
     else { vm.pistol.g.visible = false; vm.sniper.g.visible = false; }
