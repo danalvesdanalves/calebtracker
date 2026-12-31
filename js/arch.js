@@ -224,7 +224,7 @@ export function buildArchitecture() {
     const sh = new THREE.Shape();
     [[6.84, 5.93], [15.07, 5.93], [15.07, 5.52], [18.94, 5.52], [18.94, 8.21], [6.84, 8.21]]
       .forEach(([x, z], i) => i ? sh.lineTo(x, -z) : sh.moveTo(x, -z));
-    const mir = new Reflector(new THREE.ShapeGeometry(sh), { clipBias: 0.003, textureWidth: 1024, textureHeight: 1024, color: 0x9a9a9a });
+    const mir = new Reflector(new THREE.ShapeGeometry(sh), { clipBias: 0.003, textureWidth: 768, textureHeight: 768, multisample: 0, color: 0x9a9a9a });
     mir.rotation.x = -Math.PI / 2; mir.position.y = 0.0006; mir.userData.noMerge = true;
     scene.add(mir);
     const under = new THREE.Mesh(new THREE.ShapeGeometry(sh), M.black); under.rotation.x = -Math.PI / 2; under.position.y = -0.004; scene.add(under);

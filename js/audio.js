@@ -52,9 +52,10 @@ export const sfx = {
       noise(d, { t: 0.05, dur: 1.2, gain: 0.3 * k, f0: 900, f1: 120 });
       tone(d, { dur: 0.38, gain: 1.0 * k, f0: 150, f1: 34 });
     } else {
-      noise(d, { dur: 0.05, gain: 0.8 * k, type: 'highpass', f0: 2400, f1: 1400 });
-      noise(d, { dur: 0.17, gain: 0.7 * k, f0: 3800, f1: 420 });
-      tone(d, { dur: 0.12, gain: 0.6 * k, f0: 230, f1: 70 });
+      // suppressed: a short, dry snap with very little low end
+      noise(d, { dur: 0.035, gain: 0.55 * k, type: 'bandpass', f0: 3600, f1: 2200, q: 1.2 });
+      noise(d, { dur: 0.11, gain: 0.42 * k, f0: 2400, f1: 500 });
+      tone(d, { dur: 0.06, gain: 0.22 * k, f0: 420, f1: 180, type: 'triangle' });
     }
   },
   step(pos, vol = 1) {
@@ -72,6 +73,10 @@ export const sfx = {
   kill() { if (on()) { tone(master, { dur: 0.09, gain: 0.3, f0: 660, f1: 660, type: 'triangle' }); tone(master, { t: 0.09, dur: 0.16, gain: 0.3, f0: 990, f1: 990, type: 'triangle' }); } },
   hurt() { if (on()) { noise(master, { dur: 0.16, gain: 0.5, f0: 600, f1: 140 }); tone(master, { dur: 0.14, gain: 0.4, f0: 120, f1: 50 }); } },
   die() { if (on()) { tone(master, { dur: 0.6, gain: 0.4, f0: 220, f1: 40, type: 'sawtooth' }); noise(master, { dur: 0.5, gain: 0.3, f0: 500, f1: 80 }); } },
+  swing() { if (on()) noise(master, { dur: 0.16, gain: 0.3, type: 'bandpass', f0: 900, f1: 2600, q: 1.5 }); },
+  stab() { if (on()) { noise(master, { dur: 0.08, gain: 0.5, f0: 1400, f1: 300 }); tone(master, { dur: 0.09, gain: 0.35, f0: 160, f1: 70 }); } },
+  clank() { if (on()) { tone(master, { dur: 0.12, gain: 0.25, f0: 2900, f1: 2500, type: 'triangle' }); noise(master, { dur: 0.05, gain: 0.3, type: 'highpass', f0: 3000, f1: 2000 }); } },
+  wind() { if (on()) noise(master, { dur: 1.3, gain: 0.35, type: 'bandpass', f0: 500, f1: 1800, q: 0.8 }); },
   click() { if (on()) noise(master, { dur: 0.03, gain: 0.25, type: 'bandpass', f0: 3000, f1: 2500, q: 4 }); },
   zoom() { if (on()) noise(master, { dur: 0.05, gain: 0.12, type: 'bandpass', f0: 1500, f1: 2600, q: 3 }); },
   draw() { if (on()) { noise(master, { dur: 0.1, gain: 0.14, f0: 2500, f1: 600 }); noise(master, { t: 0.14, dur: 0.03, gain: 0.2, type: 'bandpass', f0: 2600, f1: 2200, q: 5 }); } },

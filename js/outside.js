@@ -23,7 +23,7 @@ function parapet(x1, z1, x2, z2) {
     cur = pc + pw / 2;
   }
   if (len - cur > 0.01) box(g, len - cur, 0.7, T_, (cur + len) / 2, 0.55, 0, M.stucco);
-  col.seg(x1, z1, x2, z2, 0.17);
+  col.seg(x1, z1, x2, z2, 0.17).low = 1.0;          // waist-high: can be vaulted
 }
 
 // ------------------------------------------------------------------ plants

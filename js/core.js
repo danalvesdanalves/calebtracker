@@ -9,7 +9,7 @@ export const reflectors = [];    // {mesh, zones:[...]}
 export const tickers = [];       // per-frame callbacks (t, dt)
 
 export const col = {
-  seg(x1, z1, x2, z2, r = 0.07) { colliders.push({ x1, z1, x2, z2, r }); },
+  seg(x1, z1, x2, z2, r = 0.07) { const c = { x1, z1, x2, z2, r }; colliders.push(c); return c; },
   circle(x, z, r) { colliders.push({ x1: x, z1: z, x2: x, z2: z, r }); },
   // oriented box footprint -> capsule along its long axis
   box(cx, cz, w, d, ry = 0) {

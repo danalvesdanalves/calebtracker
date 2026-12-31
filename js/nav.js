@@ -3,6 +3,7 @@ import { colliders } from './core.js';
 
 const X0 = -10.2, Z0 = -2.2, S = 0.15, NX = 216, NZ = 134;   // covers x −10.2…22.2, z −2.2…17.9
 export const BOT_R = 0.25;
+const off = new Uint8Array(NX * NZ);        // 1 = beyond the edge of the building
 const grid = new Uint8Array(NX * NZ);       // 0 blocked · 1 clear · 2 clear and reachable
 const cells = [];
 const queue = new Int32Array(NX * NZ), parent = new Int32Array(NX * NZ), stamp = new Uint32Array(NX * NZ);
@@ -36,7 +37,21 @@ export function buildNav(seedX, seedZ) {
     cells.push(k);
     for (const [di, dj] of NB) if (stepOK(i, j, di, dj, 1)) { const n = (j + dj) * NX + i + di; if (grid[n] === 1) { grid[n] = 2; queue[tail++] = n; } }
   }
+  // everything the open air can reach from the edge of the grid is "off the building"
+  head = 0; tail = 0;
+  const seed = (i, j) => { const k = j * NX + i; if (grid[k] === 1 && !off[k]) { off[k] = 1; queue[tail++] = k; } };
+  for (let i = 0; i < NX; i++) { seed(i, 0); seed(i, NZ - 1); }
+  for (let j = 0; j < NZ; j++) { seed(0, j); seed(NX - 1, j); }
+  while (head < tail) {
+    const k = queue[head++], i = k % NX, j = (k / NX) | 0;
+    for (const [di, dj] of NB) { const a = i + di, b = j + dj; if (a >= 0 && b >= 0 && a < NX && b < NZ) seed(a, b); }
+  }
   return cells.length;
+}
+// is there floor under this point? (false beyond the terrace parapet)
+export function onPlatform(x, z) {
+  const i = ci(x), j = cj(z);
+  return i >= 0 && j >= 0 && i < NX && j < NZ && !off[j * NX + i];
 }
 export function walkable(x, z) {
   const i = ci(x), j = cj(z);

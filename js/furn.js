@@ -316,7 +316,7 @@ function wastebasket(x, z, mat = M.plasticBlk) {
 function fireplaceDressing() {
   const cx = 3.4, zf = 12.7;
   // gilt mirror — a true mirror (DSC_9534)
-  const mir = new Reflector(new THREE.PlaneGeometry(0.84, 0.84), { clipBias: 0.003, textureWidth: 768, textureHeight: 768, color: 0xb8b8b8 });
+  const mir = new Reflector(new THREE.PlaneGeometry(0.84, 0.84), { clipBias: 0.003, textureWidth: 512, textureHeight: 512, multisample: 0, color: 0xb8b8b8 });
   mir.rotation.y = PI; mir.position.set(cx, 1.78, zf - 0.035); mir.userData.noMerge = true; scene.add(mir);
   reflectors.push({ mesh: mir, zones: ['LIVE'] });
   const fg = group(scene, cx, 1.78, zf, PI);
@@ -605,7 +605,7 @@ function vanity(x, z, ry) {                            // mirrored console, wall
   lampCrystal(g, -0.55, 0.786, -0.02, true); lampCrystal(g, 0.55, 0.786, -0.02, false);
   sph(g, 0.06, 0.1, 0.83, 0.02, M.orchid, { sy: 0.7, seg: 12 });
   // frameless wall mirror with rosette screws
-  const mir = new Reflector(new THREE.PlaneGeometry(1.5, 1.08), { clipBias: 0.003, textureWidth: 768, textureHeight: 512, color: 0xb4b4b4 });
+  const mir = new Reflector(new THREE.PlaneGeometry(1.5, 1.08), { clipBias: 0.003, textureWidth: 640, textureHeight: 448, multisample: 0, color: 0xb4b4b4 });
   mir.position.set(0, 1.62, -d / 2 - 0.02); mir.userData.noMerge = true; g.add(mir);
   reflectors.push({ mesh: mir, zones: ['BR2'] });
   for (const sx of [-1, 1]) for (const sy of [-1, 1]) cyl(g, 0.014, 0.014, 0.01, sx * 0.68, 1.62 + sy * 0.47, -d / 2 - 0.012, M.bronze, 8, { cast: false }).rotation.x = PI / 2;

@@ -150,6 +150,27 @@ scene.traverse((o) => {
   solids.push(o);
 });
 
+// Every point light is paid for by every pixel, so the 30-odd lamps in the suite share a small pool:
+// the ones nearest the player are lit, and they fade as they swap. The count never changes, so shaders never recompile.
+const POOL = 10;
+for (const l of lamps) l.light.visible = false;
+const pool = Array.from({ length: POOL }, () => { const L = new THREE.PointLight(0xffffff, 0, 6, 1.6); scene.add(L); return { L, lamp: null, k: 0 }; });
+const lampPos = new Map(); scene.updateMatrixWorld(true);
+for (const l of lamps) lampPos.set(l, l.light.getWorldPosition(new THREE.Vector3()));
+const lampRoom = new Map(); for (const l of lamps) { const p = lampPos.get(l); lampRoom.set(l, roomAt(p.x, p.z)); }
+function updateLamps(x, z, dt) {
+  const here = roomAt(x, z);                              // lamps in the room you are standing in always win
+  const want = lamps.filter((l) => l.light.intensity > 0).map((l) => { const p = lampPos.get(l); return [Math.hypot(p.x - x, p.z - z) - l.light.distance * 0.4 - (lampRoom.get(l) === here ? 20 : 0), l]; }).sort((a, b) => a[0] - b[0]).slice(0, POOL).map((e) => e[1]);
+  const held = new Set(pool.map((s) => s.lamp));
+  const queue = want.filter((l) => !held.has(l));
+  for (const s of pool) {
+    const keep = s.lamp && want.includes(s.lamp);
+    s.k = Math.min(1, Math.max(0, s.k + (keep ? dt : -dt) * 5));
+    if (!keep && s.k <= 0) { s.lamp = queue.shift() || null; if (s.lamp) { s.L.position.copy(lampPos.get(s.lamp)); s.L.color.copy(s.lamp.light.color); s.L.distance = s.lamp.light.distance; s.L.decay = s.lamp.light.decay; } }
+    s.L.intensity = s.lamp ? s.lamp.light.intensity * s.k : 0;
+  }
+}
+
 const game = createGame({ camera, canvas, solids, hasBVH });
 
 // all materials, for scaling image-based light with the time of day
@@ -157,9 +178,10 @@ const envMats = new Set();
 scene.traverse((o) => { if (o.material) for (const m of [].concat(o.material)) if (m && 'envMapIntensity' in m) { if (m.userData.env === undefined) m.userData.env = m.envMapIntensity; envMats.add(m); } });
 
 // ---------------------------------------------------------------- post: ground-truth ambient occlusion, then tone-map
+let frameNo = 0;
 let composer = null, gtao = null, aoOn = true, grade = null;
 try {
-  const rt = new THREE.WebGLRenderTarget(innerWidth * PXR, innerHeight * PXR, { samples: 4, type: THREE.HalfFloatType });
+  const rt = new THREE.WebGLRenderTarget(innerWidth * PXR, innerHeight * PXR, { samples: 2, type: THREE.HalfFloatType });
   composer = new EffectComposer(renderer, rt);
   composer.setPixelRatio(PXR); composer.setSize(innerWidth, innerHeight);
   composer.addPass(new RenderPass(scene, camera));
@@ -173,7 +195,8 @@ try {
   const ov = gtao.overrideVisibility.bind(gtao), rv = gtao.restoreVisibility.bind(gtao);
   gtao.overrideVisibility = () => { ov(); for (const o of aoHide) { o.userData._v = o.visible; o.visible = false; } };
   gtao.restoreVisibility = () => { for (const o of aoHide) o.visible = o.userData._v; rv(); };
-  for (const rf of reflectors) { const orig = rf.mesh.onBeforeRender; rf.mesh.onBeforeRender = function (r, sc, cam) { if (sc.overrideMaterial) return; orig.call(this, r, sc, cam); }; }
+  // mirrors take turns: the hall floor on even frames, wall mirrors on odd ones
+  reflectors.forEach((rf) => { const turn = rf.zones.includes('ENT') ? 0 : 1, orig = rf.mesh.onBeforeRender; let drawn = false; rf.mesh.onBeforeRender = function (r, sc, cam) { if (sc.overrideMaterial || (drawn && frameNo % 2 !== turn)) return; drawn = true; orig.call(this, r, sc, cam); }; });
   gtao.overrideVisibility = ((f) => () => { f(); game.fx.visible = false; })(gtao.overrideVisibility);
   gtao.restoreVisibility = ((f) => () => { game.fx.visible = true; f(); })(gtao.restoreVisibility);
   composer.addPass(gtao);
@@ -255,6 +278,7 @@ let lastRoom = undefined, time = 0, govT = 0, govN = 0, quality = 0;
 function tick() {
   const dt = Math.min(clock.getDelta(), 0.05); time += dt;
   game.update(dt);
+  updateLamps(game.me.x, game.me.z, dt);
 
   const r = roomAt(game.me.x, game.me.z);
   if (r !== lastRoom) {
@@ -266,7 +290,7 @@ function tick() {
   govT += dt; govN++;
   if (govT > 2.5) {
     const fps = govN / govT; govT = 0; govN = 0;
-    if (fps < 42 && !(fps > 28.5 && fps < 31.5) && time > 4) {      // a steady 30 is a display/power cap, not a slow machine
+    if (fps < 42 && time > 6) {
       if (quality === 0) { quality = 1; renderer.setPixelRatio(1); if (composer) { composer.setPixelRatio(1); composer.setSize(innerWidth, innerHeight); } }
       else if (quality === 1 && gtao && aoOn) { quality = 2; aoOn = false; gtao.enabled = false; }
       else if (quality === 2) { quality = 3; for (const rf of reflectors) rf.zones = []; lastRoom = undefined; }
@@ -278,6 +302,7 @@ function tick() {
     const u = c.userData; u.u += u.sp * u.dir * dt; if (u.u > 800) u.u = -800; if (u.u < -800) u.u = 800;
     c.position.set(u.u * 0.9928 - u.lane * 0.1197, -29, 78 + u.u * 0.1197 + u.lane * 0.9928); c.rotation.y = -0.12;
   }
+  frameNo++;
   if (composer) composer.render();
   else { renderer.autoClear = true; renderer.render(scene, camera); renderer.autoClear = false; renderer.clearDepth(); renderer.render(game.vmScene, game.vmCam); }
   requestAnimationFrame(tick);
@@ -290,4 +315,4 @@ addEventListener('resize', () => {
   if (composer) composer.setSize(innerWidth, innerHeight);
   game.resize();
 });
-window.__chateau = { composer, gtao, scene, camera, renderer, THREE, applyTOD, things, colliders, M, hemi, amb, sun, game, solids, hasBVH };
+window.__chateau = { composer, gtao, scene, camera, renderer, THREE, applyTOD, things, colliders, M, step: () => { frameNo++; }, hemi, amb, sun, game, solids, hasBVH };

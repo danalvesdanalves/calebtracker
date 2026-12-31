@@ -30,7 +30,7 @@
       #hpbox { left: 22px; bottom: 20px; padding: 8px 14px 6px; background: rgba(12,12,14,.6); border-left: 3px solid #7fe08a; min-width: 92px; }
       #hpbox b { display: block; font-size: 38px; line-height: 1; font-weight: 600; font-variant-numeric: tabular-nums; }
       #hpbox.low { border-left-color: #ff5a4a; } #hpbox.low b { color: #ff8a7a; }
-      #ammobox { right: 22px; bottom: 20px; padding: 8px 14px 6px; background: rgba(12,12,14,.6); border-right: 3px solid #ffd36a; text-align: right; min-width: 130px; }
+      #ammobox { right: 22px; bottom: 20px; padding: 8px 14px 6px; background: rgba(12,12,14,.6); border-right: 3px solid #ffd36a; text-align: right; min-width: 190px; }
       #ammobox b { font-size: 38px; line-height: 1; font-weight: 600; font-variant-numeric: tabular-nums; }
       #ammobox .res { font-size: 15px; opacity: .6; margin-left: 5px; }
       #slots { margin-top: 5px; font-size: 9px; letter-spacing: .2em; }
@@ -95,7 +95,7 @@
       <div id="hitmark"></div>
       <div id="target"></div>
       <div id="msg"></div>
-      <div id="help"><kbd>1</kbd> awp <kbd>2</kbd> pistol · <kbd>Tab</kbd> scores</div>
+      <div id="help"><kbd>1</kbd> awp <kbd>2</kbd> pistol <kbd>3</kbd> knife · <kbd>Tab</kbd> scores</div>
       <div id="score">
         <div class="sc you"><span id="sc-place">YOU</span><b id="sc-you">0</b></div>
         <div class="lim">FIRST TO<b>30</b></div>
@@ -103,7 +103,7 @@
       </div>
       <div id="feed"></div>
       <div id="hpbox"><span class="lbl">HEALTH</span><b id="hp">100</b></div>
-      <div id="ammobox"><span class="lbl" id="wname">AWP</span><div><b id="ammo">5</b><span class="res">/ ∞</span></div><div id="slots"><i id="slot1" class="on">1 AWP</i><i id="slot2">2 PISTOL</i></div></div>
+      <div id="ammobox"><span class="lbl" id="wname">AWP</span><div><b id="ammo">5</b><span class="res">/ ∞</span></div><div id="slots"><i id="slot1" class="on">1 AWP</i><i id="slot2">2 USP</i><i id="slot3">3 KNIFE</i></div></div>
       <div id="death" style="display:none"><b id="death-txt"></b><span id="death-t"></span></div>
       <div id="board" style="display:none"></div>
     </div>
@@ -113,12 +113,12 @@
         <div class="plaque">64</div>
         <h1>DEATHMATCH</h1>
         <h2>FREE-FOR-ALL · YOU + 7 BOTS · FIRST TO 30 KILLS</h2>
-        <p>Stop before you shoot — moving or jumping ruins your aim. The sniper kills with one body shot but only when scoped and still. The pistol drops anyone with a single headshot.</p>
+        <p>Stop before you shoot — moving or jumping ruins your aim. The sniper kills with one body shot but only when scoped and still. The pistol drops anyone with a single headshot. You run fastest with the knife out, and a stab in the back is an instant kill. Jump at the terrace wall to vault it — but it is a long way down.</p>
         <div class="keys">
           <div><span>Move</span><span><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd></span></div>
-          <div><span>Fire / scope</span><span><kbd>LMB</kbd> / <kbd>RMB</kbd></span></div>
+          <div><span>Fire / scope or stab</span><span><kbd>LMB</kbd> / <kbd>RMB</kbd></span></div>
           <div><span>Jump</span><span><kbd>Space</kbd></span></div>
-          <div><span>Sniper / pistol</span><span><kbd>1</kbd> <kbd>2</kbd> <kbd>Q</kbd></span></div>
+          <div><span>AWP / pistol / knife</span><span><kbd>1</kbd> <kbd>2</kbd> <kbd>3</kbd> <kbd>Q</kbd></span></div>
           <div><span>Crouch</span><span><kbd>C</kbd></span></div>
           <div><span>Reload</span><span><kbd>R</kbd></span></div>
           <div><span>Walk quietly</span><span><kbd>Shift</kbd></span></div>
